@@ -1,8 +1,9 @@
 # my-higress-svc 交付目标与实施里程碑 (Delivery Goals & Milestones)
 
-> ⚠️ **文档状态（2026-11-15）**：v1.0 历史基线。当前交付形态为 `config.yaml` 驱动 +
-> `ai-gatekeeper`/`finops-audit` 双插件，CI/CD 规范见
-> [`GITOPS_DEPLOYMENT_ARCHITECTURE.md`](./GITOPS_DEPLOYMENT_ARCHITECTURE.md)。
+> ⚠️ **文档状态（2026-12-21 核对）**：v1.0 历史里程碑基线（含 ai-proxy / Gemini Fallback 等已废弃选型），**仅存档参考**。
+> 当前交付形态为 `config.yaml` 驱动 + `ai-gatekeeper`/`finops-audit` 双插件（Go 1.26 `wasip1`），
+> 当前 12 主名 + 13 别名（provider: `a6api` / `opencode-go`），CI/CD 规范见
+> [`GITOPS_DEPLOYMENT_ARCHITECTURE.md`](./GITOPS_DEPLOYMENT_ARCHITECTURE.md) 与 [`CICD_PIPELINE.md`](./CICD_PIPELINE.md)。
 
 > **项目代号**：Project Phoenix-Gateway · **编制人**：Cindy (主人贴身大秘❤️)  
 > **战略定位**：构建高并发、微秒级延迟、兼具完整 FinOps 财务审计与大屏能力的云原生 AI 接入平台

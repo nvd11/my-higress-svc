@@ -1,7 +1,10 @@
 # my-higress-svc 需求规格说明书 (Requirements Specification)
 
-> ⚠️ **文档状态（2026-11-15）**：v1.0 历史基线（含 `ai-proxy` / TinyGo 等早期选型）。
+> ⚠️ **文档状态（2026-12-21 核对）**：v1.0 历史基线（含 `ai-proxy` / TinyGo / Gemini / Yui-Rin 直通等早期选型），**仅存档参考**。
+> 现行实现为 `config.yaml` 唯一真源 + `ai-gatekeeper` + `finops-audit`（Go 1.26 `wasip1`），
+> 当前 12 主名 + 13 别名（25 键），provider 为 `a6api` / `opencode-go`；不含 Gemini 原生渠道。
 > 现行模型治理与准入方案见 [`MODEL_GOVERNANCE_PLAN_V3.md`](./MODEL_GOVERNANCE_PLAN_V3.md)，
+> CI/CD 与部署见 [`CICD_PIPELINE.md`](./CICD_PIPELINE.md) / [`GITOPS_DEPLOYMENT_ARCHITECTURE.md`](./GITOPS_DEPLOYMENT_ARCHITECTURE.md)，
 > 模型清单与价目的唯一真源是仓库根目录 `config.yaml`。
 
 > **文档版本**：v1.0.0 · **创建日期**：2026-09-28 · **核心维护者**：Jason & Cindy ❤️  

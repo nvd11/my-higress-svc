@@ -15,6 +15,23 @@ import (
 
 var cstZone = time.FixedZone("CST", 8*3600)
 
+// defaultModelFilterOptions 数据库不可用/无数据时筛选下拉框的兜底模型列表。
+// 内容对齐 config.yaml 当前 12 个模型的 upstream_model 去重结果 (model_used 落库即上游真名)。
+// ⚠️ 新增/删除模型时请同步维护; 正常路径下以 llm_request_logs 实际值为准。
+var defaultModelFilterOptions = []string{
+	"kimi-k3",
+	"glm-5.3",
+	"glm-5.3-flash",
+	"deepseek-v4.1-flash",
+	"deepseek-v4.1-flash-1017",
+	"DeepSeek-V4-Flash-0731",
+	"hy3",
+	"gpt-5.6-luna",
+	"deepseek-v4-pro",
+	"deepseek-v4-pro-0813",
+	"hy4-flash-free",
+}
+
 // cstDateToUTCBounds 将东八区 (UTC+8) 的日期字符串 YYYY-MM-DD 转换为数据库中存储的 UTC 起止时间字符串
 func cstDateToUTCBounds(startDateStr, endDateStr string) (startUTC, endUTC string, ok bool) {
 	s, err1 := time.ParseInLocation("2006-01-02", startDateStr, cstZone)
@@ -32,16 +49,7 @@ func RegisterLogsRoutes(rg *gin.RouterGroup, vlogsClient *vlogs.Client) {
 	rg.GET("/logs/filter-options", func(c *gin.Context) {
 		if db.DB == nil {
 			c.JSON(http.StatusOK, gin.H{
-				"models": []string{
-					"gemini-3.8-flash",
-					"gemini-3.8-flash-search",
-					"kimi-k3",
-					"glm-5.3",
-					"gpt-5.6-luna-a6",
-					"gpt-5.6-luna-yuanheng",
-					"yui",
-					"rin",
-				},
+				"models":      defaultModelFilterOptions,
 				"key_aliases": []string{"default"},
 			})
 			return
@@ -57,14 +65,7 @@ func RegisterLogsRoutes(rg *gin.RouterGroup, vlogsClient *vlogs.Client) {
 		`
 		_ = db.DB.SelectContext(c.Request.Context(), &models, modelSql)
 		if len(models) == 0 {
-			models = []string{
-				"gemini-3.8-flash",
-				"gemini-3.8-flash-search",
-				"kimi-k3",
-				"glm-5.3",
-				"gpt-5.6-luna-a6",
-				"gpt-5.6-luna-yuanheng",
-			}
+			models = defaultModelFilterOptions
 		}
 
 		var keyAliases []string

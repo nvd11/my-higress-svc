@@ -1,8 +1,8 @@
 # Higress AI Gateway 总体 GitOps 部署架构与 CI/CD 规范指南
 
-> **更新时间**：2026-10-24  
-> **文档维护者**：Jason (GA) & Dora 贴身秘书团队  
-> **项目仓库**：[`my-higress-svc`](https://github.com/nvd11/my-higress-svc)  
+> **更新时间**：2026-12-21
+> **文档维护者**：Jason (GA) & Dora 贴身秘书团队
+> **项目仓库**：[`my-higress-svc`](https://github.com/nvd11/my-higress-svc)
 > **GitOps 清单仓库**：[`my-argocd-manifests`](https://github.com/nvd11/my-argocd-manifests)
 
 ---
@@ -45,7 +45,7 @@ graph TB
 
     subgraph CLUSTER_B["集群 B: 腾讯云业务集群 tencent-dp1-cluster (数据面与业务面)"]
         CP_B["vm-0-2-debian (腾讯云 CP 节点 · AMD64)<br/>- higress-controller (2.2.5 控制面)"]
-        W_ARM["free-arm-vm (OCI 新加坡 · 4C24G ARM64)<br/>- higress-gateway (2.2.5 数据面 + Envoy 内核)<br/>- finops-audit (Wasm 插件常驻)<br/>- redis (本地 Pod)"]
+        W_ARM["free-arm-vm (OCI 新加坡 · 4C24G ARM64)<br/>- higress-gateway (2.2.5 数据面 + Envoy 内核)<br/>- ai-gatekeeper + finops-audit (双 Wasm 插件常驻)<br/>- redis (本地 Pod)"]
         W_NUC["nuc (广州本地高速节点 · AMD64)"]
     end
 
@@ -74,7 +74,7 @@ graph TB
 | 交付范式 | 适用对象 | 核心机制 | 优势与特点 |
 | :--- | :--- | :--- | :--- |
 | **模式 1：Multi-Source 纯声明式** | **Higress Core 网关底座** | ArgoCD 监听官方 Helm Chart + 本仓 `values.yaml` | 零镜像编译，修改 `values.yaml` 即可动态调优网关（副本数、nodeSelector、超时参数）。 |
-| **模式 2：GitOps 自动回写 (Auto Write-Back)** | **FinOps Wasm 插件** (`plugins/finops-audit`) | CI 编译 Go 1.24 wasip1 ➔ 推送 GHCR ➔ Actions 自动提交更新 `wasm-plugin.yaml` 中的 Git SHA | 100% 仓内闭环，ArgoCD 感知到 SHA 变化后秒级让 Envoy 网关热重载，无需重启网关 Pod。 |
+| **模式 2：GitOps 自动回写 (Auto Write-Back)** | **双 Wasm 插件** (`plugins/ai-gatekeeper` + `plugins/finops-audit`) | CI 用 Go 1.26 `wasip1` 编译 ➔ 推送 GHCR ➔ Actions 自动提交更新 `wasm-plugin.yaml` 中的 Git SHA（config 生成物必须随提交入库，由 Drift Guard 校验） | 100% 仓内闭环，ArgoCD 感知到 SHA 变化后秒级让 Envoy 网关热重载，无需重启网关 Pod。 |
 | **模式 3：跨仓库 Dispatch 派发 (Digest Dispatch)** | **Dashboard 后端与前端** | CI 构建 Docker 镜像 ➔ POST `repository_dispatch` ➔ 清单仓修改 SHA256 Digest ➔ ArgoCD 滚动更新 | 镜像内容完全锁定不可变 Digest，彻底杜绝 Tag 飘移风险，符合严格的金融 IT 规范。 |
 
 ---
@@ -97,20 +97,19 @@ graph TB
 
 * **文件路径**：[`.github/workflows/wasm-plugin-ci-cd.yml`](file:///home/gateman/projects/github/my-higress-svc/.github/workflows/wasm-plugin-ci-cd.yml)
 * **触发条件**：
-  - `main` 分支变动，且命中路径：`plugins/finops-audit/**`、`wasm-plugin.yaml`、`.github/workflows/wasm-plugin-ci-cd.yml`；
-  - `main` 分支的 Pull Request；
+  - `main` 分支变动，且命中路径：`plugins/**`、`config.yaml`、`wasm-plugin.yaml`、`scripts/gen-pricing.sh`、`mcp-bridge.yaml`、`ingress.yaml`、`.github/workflows/wasm-plugin-ci-cd.yml`；
+  - `main` 分支的 Pull Request（同路径）；
   - 手动调度（`workflow_dispatch`）。
-* **技术底座**：**Go 1.24 原生 `wasip1 / c-shared` 编译**（脱离了历史 TinyGo 调度器依赖，由 Higress 2.2.5 Envoy 原生完全支持）。
+* **技术底座**：**Go 1.26 原生 `wasip1 / c-shared` 编译**（脱离了历史 TinyGo 调度器依赖，由 Higress 2.2.5 Envoy 原生完全支持）。
 
 #### 执行流程图：
 ```mermaid
 flowchart TD
-    A["Push 触发 (plugins/finops-audit/**)"] --> B["Job 1: test<br/>- 安装 Go 1.24<br/>- 执行 CGO_ENABLED=0 go test -v ./pkg/finops"]
-    B --> C["Job 2: build-and-deploy<br/>- CGO_ENABLED=0 GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o plugin.wasm ."]
-    C --> D["上传 Wasm Artifact 到 GitHub Actions 存储"]
-    D --> E["Docker Buildx 打包 Scratch 镜像<br/>- Tag 1: ghcr.io/nvd11/higress-finops-audit:latest<br/>- Tag 2: ghcr.io/nvd11/higress-finops-audit:${{ github.sha }}"]
-    E --> F["GitOps 自动回写步骤<br/>- sed 替换 wasm-plugin.yaml 镜像为本次 SHA<br/>- git commit -m 'chore(gitops): bump finops-audit wasm image to ... [skip ci]'<br/>- git push origin main"]
+    A["Push / PR 触发 (plugins/** / config.yaml)"] --> B["Job 1: test<br/>- 安装 Go 1.26<br/>- scripts/gen-pricing.sh 重新生成 + Drift Guard<br/>- secret-scan.py / WasmPlugin 规格校验<br/>- go vet + go test (ai-gatekeeper & finops-audit)"]
+    B --> C["Job 2: build-and-deploy<br/>- 重新生成产物<br/>- wasip1 编译两个 plugin.wasm<br/>- 推 GHCR (latest + github.sha) + cosign 签名"]
+    C --> F["GitOps 自动回写步骤 (仅 main)<br/>- sed 替换 wasm-plugin.yaml 两个 url 为本次 SHA<br/>- git commit -m 'chore(gitops): pin wasm images to ... [skip ci]'<br/>- git push origin main"]
     F --> G["ArgoCD 检测到 Commit 变动 ➔ 自动同步 WasmPlugin ➔ Envoy 热加载生效！"]
+    G --> SM["Job 3: smoke (需 SMOKE_BASE_URL)"]
 ```
 
 ---
@@ -118,7 +117,7 @@ flowchart TD
 ### 3.2 `backend-ci-cd.yml` (Dashboard API 后端)
 
 * **文件路径**：[`.github/workflows/backend-ci-cd.yml`](file:///home/gateman/projects/github/my-higress-svc/.github/workflows/backend-ci-cd.yml)
-* **触发条件**：`services/dashboard-api/**` 发生变更。
+* **触发条件**：`services/dashboard-api/**` 发生变更（push main / `v*` tag / 手动）。
 * **交付目标**：`ghcr.io/nvd11/my-higress-dashboard-backend`。
 * **构建架构**：`linux/arm64`（调度在 `ubuntu-24.04-arm` 原生 ARM 运行器上，秒级编译）。
 * **跨仓联动**：
@@ -141,7 +140,7 @@ flowchart TD
 ### 3.3 `frontend-ci-cd.yml` (Dashboard Web 前端)
 
 * **文件路径**：[`.github/workflows/frontend-ci-cd.yml`](file:///home/gateman/projects/github/my-higress-svc/.github/workflows/frontend-ci-cd.yml)
-* **触发条件**：`frontend/**` 发生变更。
+* **触发条件**：`frontend/**` 发生变更（push main / `v*` tag / 手动）。
 * **交付目标**：`ghcr.io/nvd11/my-higress-dashboard-frontend`。
 * **构建机制**：多阶段构建（Node.js Vite 打包编译静态页面 ➔ Nginx Alpine 极简镜像承载）。
 * **跨仓联动**：同样通过 `repository_dispatch` 驱动 `my-argocd-manifests` 自动更新 `argocd-apps/higress-dashboard-frontend-app.yaml` 中的 digest。
@@ -153,11 +152,10 @@ flowchart TD
 `config.yaml` 是模型清单与价目的唯一真源，`pricinggen` 在构建期把它编译成 4 份生成物
 （`pricing_gen.go`、`models_gen.go`、`mcp-bridge.yaml`、`ingress.yaml`）。
 
-* **真护栏（G8）**：`test` job 先重新生成，再对生成物执行 `git diff --exit-code`。
-  只要「改了配置没提交生成物」或「手改生成物」，流水线立刻飘红并提示本地重跑命令。
-* **生成物必须随 PR 提交**：生成器不会再被 bot 悄悄回写，因此 ArgoCD 看到的每个 commit
-  都是「配置 + 产物」原子的，不存在「新配置 + 旧产物」的同步窗口。
-* **回写只钉镜像 SHA**：`build-and-deploy` 仅 `sed` 更新 `wasm-plugin.yaml` 中的镜像 tag，
+* **真护栏（G8，2026-12-21 恢复）**：`test` job 先执行 `scripts/gen-pricing.sh` 重新生成 4 份生成物，
+  随后 Drift Guard 检查 `git diff` 与未跟踪文件：只要生成物与 `config.yaml` 不一致，流水线立即飘红并 `exit 1`。
+  生成物必须由开发者在本地生成后随同一个提交入库（不再有 bot 自动回写生成物的 job），ArgoCD 看到的配置与产物始终一致。
+* **回写只钉镜像 SHA**：`build-and-deploy` 仅 `sed` 更新 `wasm-plugin.yaml` 中的两个镜像 tag，
   提交信息带 `[skip ci]`；push 失败时自动 `pull --rebase` 重试 3 次，仍失败则 `::error::` 告警，
   避免「镜像已推、清单未更新」的静默漂移。
 * **单测补充漂移守卫**：`TestPricingGeneratedFromConfigYAML` 逐字段比对配置与价目表，
@@ -169,9 +167,9 @@ flowchart TD
 
 | 能力 | 实现 | 触发 |
 | :--- | :--- | :--- |
-| **全仓密钥扫描** | `scripts/secret-scan.py`：扫描 `git ls-files` 全部文本，覆盖 `sk-*`、`AIza*`、私钥块，带占位符白名单 | 每次 wasm 流水线 `test` job |
+| **全仓密钥扫描** | `scripts/secret-scan.py`：扫描 `git ls-files` 全部文本，覆盖 `sk-*`、`oc_sk_*`、`AIza*`、私钥块、`sshpass -p`、`sudo -S`、明文 password 等，带占位符白名单 | 每次 wasm 流水线 `test` job |
 | **镜像签名** | `cosign sign --yes <image>@<digest>`（keyless / OIDC），需 `id-token: write` | main 分支三套流水线 |
-| **部署后冒烟** | `scripts/smoke.sh`：无 Key→401、伪造 Key→401 `invalid_api_key`、未纳管模型→400 `model_not_found`、`/v1/models` 长度=11 且不含别名、真实模型→200 | 配置了 `SMOKE_BASE_URL` 变量时，在写回后自动执行 |
+| **部署后冒烟** | `scripts/smoke.sh`：无 Key→401、伪造 Key→401 `unauthorized`、未纳管模型→400 `model_not_found`、`/v1/models` 长度=`EXPECTED_MODELS`（默认 12）且不含别名、真实模型→200 | 配置了 `SMOKE_BASE_URL` 变量时，在写回后自动执行 |
 | **依赖更新** | `.github/dependabot.yml`：gomod ×3、npm、actions、docker | 每周/每月 |
 
 > 历史 `sync-config.yml`（把 config.yaml 转 Base64 派发）已删除：该职责已被
@@ -196,6 +194,7 @@ flowchart TD
   1. 通过集群内的 `oci-litellm-vault-store` SecretStore 定期轮询（每 1 小时）甲骨文云 OCI Vault；
   2. 提取公共上游凭证（如 `OPENAI_API_KEY_FREE_3`、`A6_API_KEY`）注入到集群 `Secret/higress-ai-secrets`；
   3. **ArgoCD 健康保护准则**：`secrets.yaml` 中声明的 `remoteRef.key` 必须在 OCI Vault 中真实存在。若声明了不存在的键值（如历史残留的未建凭据），会导致 ExternalSecret 抛出 404 探针失败，从而引发 ArgoCD 应用状态 `Degraded`。
+  4. **Virtual Keys 与上游 Provider Key 不落 Git**：`HIGRESS_VIRTUAL_KEYS_JSON`（JSON 映射）由 `key-sync-job.yaml`（ArgoCD PostSync Hook）回填到 `ai-gatekeeper` / `finops-audit` 的 `defaultConfig.virtual_keys`；各 Ingress 的 `higress.io/upstream-key-env` 标注对应的 Secret 键被回填到 `ai-gatekeeper.defaultConfig.upstream_keys`，并做回读校验（为空则 Job 失败）。WasmPlugin 清单中只保留 `virtual_keys: {}` 占位。
 
 ---
 
@@ -232,7 +231,7 @@ ssh gateman@43.139.214.231 "sudo -n kubectl logs deploy/higress-gateway -n higre
 curl -N -i -X POST https://higress.jppwl.asia/v1/chat/completions \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer sk-REDACTED-see-OCI-Vault" \
-  -d '{"model": "gemini-3.8-flash", "messages": [{"role": "user", "content": "ping"}], "stream": true}'
+  -d '{"model": "deepseek-v4.1-flash-1017", "messages": [{"role": "user", "content": "ping"}], "stream": true}'
 
 # 检查 Dashboard 后端入库日志
 ssh gateman@43.139.214.231 "sudo -n kubectl logs deploy/higress-dashboard-backend -n higress-system --tail=10"

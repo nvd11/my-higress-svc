@@ -16,7 +16,7 @@
 | 对比维度 | 原 Python LiteLLM 网关 | 次世代 Higress AI Gateway | 提升收益 |
 | :--- | :---: | :---: | :---: |
 | **底层内核语言** | Python 3.12 (解释执行 / GIL 瓶颈) | **C++ 20 (Envoy 原生内存池 / SIMD 优化)** | 运行效率提升一个数量级 |
-| **扩展插件机制** | Python Callback 拦截器 | **WebAssembly (Go 1.24+ `wasip1` 编译的 `.wasm` 字节码)** | 高性能沙箱隔离，零 GC 停顿 |
+| **扩展插件机制** | Python Callback 拦截器 | **WebAssembly (Go 1.26 `wasip1` 编译的 `.wasm` 字节码)** | 高性能沙箱隔离，零 GC 停顿 |
 | **首字延迟开销 (TTFT)** | 15ms ~ 50ms 代理损耗 | **< 1ms** | 降低 **95%+** |
 | **超长上下文流式响应** | 易因阻塞接收窗口导致超时断线 | **零内存拷贝流式透传（Zero-Copy SSE）** | 彻底根治长上下文卡壳 |
 | **常驻内存开销** | 400MB ~ 2.0GB (大报文极易爆仓) | **< 80MB** | 内存占用缩减 **90%+** |
@@ -28,39 +28,47 @@
 ```text
                   开发者 / OpenCode / Claude Code / 浏览器大屏用户
                                         │
-                                        ▼ HTTPS (统一入口域名，前后端 100% 同域 0 CORS)
-                    OCI ALB (Layer 7 永久免费负载均衡器)
+                                        ▼ HTTPS (统一入口域名 higress.jppwl.asia)
+                              Kong HTTPRoute (600s 超时)
                                         │
-                                        ▼ 灰云直连 (无 100s 超时限制)
+                                        ▼
               ┌─────────────────────────────────────────────────────┐
               │       Higress AI Gateway (Envoy C++ 内核)           │
               │                                                     │
-              │  • 原生 ai-proxy 插件 (Google Gemini 3.8 原生直连)   │
-              │  • Fallback 降级至 A6 API (gemini-3.8-backup)       │
-              │  • 本地自主 Agent 裸流直通 (/hermes/yui, /hermes/rin) │
-              │  • 前后端同域路径分流:                               │
-              │    - /dashboard/* ➔ 独立 React 18 前端 (Nginx <15MB)│
-              │    - /api/v1/*    ➔ 纯 Go 后端数据引擎 (<30MB)      │
-              │                                                     │
-              │  ┌───────────────────────────────────────────────┐  │
-              │  │  自研 Wasm-Go 财务审计旁路插件 (Cindy 编写)   │  │
-              │  └───────────────────────┬───────────────────────┘  │
-              └──────────────────────────┼──────────────────────────┘
+              │  ① ai-gatekeeper WasmPlugin (priority 900, CLOSE)  │
+              │     • 50MB 缓冲 / Virtual Key 鉴权 / 模型准入        │
+              │     • 别名与 upstream_model 改写 / /v1/models 直出  │
+              │     • 注入 x-consumer / x-original-model / provider │
+              │     • 按 provider 注入上游真实 Key (来自 Secret)     │
+              │  ② finops-audit WasmPlugin (priority 90, OPEN)     │
+              │     • SSE tool_calls 修补 / 真实状态码 / Token 计量  │
+              │     • 异步上报审计 + payload                         │
+              │  ③ 按 x-higress-llm-provider 精确路由 (无 catch-all)│
+              │     • a6api       → api.a6api.com                   │
+              │     • opencode-go → opencode.ai/inference/go/v1/... │
+              │  ④ 前后端同域路径分流:                               │
+              │     - /dashboard/* ➔ 独立 React 18 前端 (Nginx)     │
+              │     - /api/v1/*    ➔ 纯 Go 后端数据引擎             │
+              └──────────────────────────┬──────────────────────────┘
                                          │ 异步 HTTP POST (单次极速派发, 0 毫秒主线程阻塞)
                                          ▼
                          ┌─────────────────────────────┐
                          │   Dashboard-API 纯 Go 后端  │
-                         │ (POST /api/v1/internal/log) │
+                         │ (POST /api/v1/internal/audit-log) │
                          └──────────────┬──────────────┘
-                                        │
+                                        │ Redis WAL 预写 + 异步幂等落盘
          ┌──────────────────────────────┼──────────────────────────────┐
-         ▼ 异步入库                     ▼ 3天 Base64+Gzip 热缓存        ▼ 1.3MB 自动切片分块 + Gzip
+         ▼ MySQL 账本                   ▼ 3天 Base64+Gzip 热缓存        ▼ 800K 字符分片 + Gzip
  ┌──────────────────────┐      ┌──────────────────────┐      ┌──────────────────────┐
  │  OCI MySQL HeatWave  │      │  K3s 业务集群 Redis  │      │   StarFive 星光板    │
  │ (`llm_request_logs`) │      │(`litellm:payload:*`) │      │     VictoriaLogs     │
  │ 实时财务流水与 Token │      │ 抽屉透视 <5ms 极速开 │      │  海量原始报文永久冷存│
  └──────────────────────┘      └──────────────────────┘      └──────────────────────┘
 ```
+
+> 模型清单唯一真源为根目录 `config.yaml`（当前 **12 个主名 + 13 个别名 = 25 个合法键**，
+> provider 为 `a6api` 与 `opencode-go`）。`pricing_gen.go` / `models_gen.go` /
+> `mcp-bridge.yaml` / `ingress.yaml` 均由 `scripts/gen-pricing.sh` 自动生成，禁止手改。
 
 ---
 
@@ -71,8 +79,8 @@
 2. **极速大报文吞吐**：
    - 承受 700k ~ 1M Tokens 巨型报文不产生事件循环延迟，首字延迟（TTFT）损耗接近物理极限。
 3. **保留所有核心 FinOps 资产**：
-   - 异步写入 MySQL 审计表，继承每日中行实时汇率对账（USD ➔ CNY）；
-   - 原始报文自动折叠 Base64 图片，Gzip 极速压缩后异步送往 VictoriaLogs 全文检索。
+   - 异步写入 MySQL 审计表，按统一兜底汇率（`default_fx_rate: 7.2300`，可配置）折算 USD ➔ CNY；
+   - 原始报文 Gzip 压缩后异步送往 VictoriaLogs 全文检索，读侧按需做 Base64 折叠与截断。
 4. **Dashboard 大屏工程完整内嵌迁移**：
    - 将现有 React 18 + Vite + Tailwind CSS 前端大屏与只读查询/透视 API 代码**完整迁移至本项目内建交付**，自闭环构建，继续享受抽屉式报文穿透。
 5. **指定部署于 OCI ARM 旗舰节点 (`free-arm-vm`)**：
@@ -101,7 +109,7 @@ my-higress-svc/
 │   └── dependabot.yml          # gomod / npm / actions / docker 依赖自动升级
 ├── scripts/
 │   ├── secret-scan.py          # 全仓明文密钥扫描 (CI 强制)
-│   └── smoke.sh                # 部署后契约冒烟 (401 / 400 / models=11 / 200)
+│   └── smoke.sh                # 部署后契约冒烟 (401 / 400 / models=12 / 200)
 ├── docs/
 │   ├── REQUIREMENTS.md         # 需求规格说明书 (v1.0 历史基线)
 │   ├── DELIVERY_GOALS.md       # 四阶段交付目标与里程碑 (v1.0 历史基线)
@@ -109,7 +117,8 @@ my-higress-svc/
 │   ├── COMPATIBILITY.md        # 资产兼容契约手册 (MySQL DDL / VictoriaLogs / Redis)
 │   ├── DEPLOYMENT_GUIDE.md     # 生产环境部署实操指南
 │   ├── GITOPS_DEPLOYMENT_ARCHITECTURE.md  # 双集群 GitOps 与 CI/CD 规范
-│   ├── MODEL_GOVERNANCE_PLAN.md           # 治理方案 v1 (路线 C, 已被 V3 取代)
+│   ├── CICD_PIPELINE.md        # ★ CI/CD 全链路参考手册 (含已知问题审计)
+│   ├── MODEL_GOVERNANCE_PLAN.md           # 治理方案 v1 (路线 C, 已被 V3 取代, 仅存档)
 │   └── MODEL_GOVERNANCE_PLAN_V3.md        # ★ 治理方案 v3.7 (路线乙 ai-gatekeeper, 现行)
 ├── plugins/
 │   ├── ai-gatekeeper/          # 第一道硬门禁 (鉴权 / 准入 / 别名改写 / models 直出)

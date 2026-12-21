@@ -315,7 +315,7 @@ func onHttpRequestBody(ctx wrapper.HttpContext, config PluginConfig, body []byte
 
 	model := strings.TrimSpace(modelResult.String())
 
-	// 5. 模型准入查验 (22 键严格白名单)
+	// 5. 模型准入查验 (config.yaml 生成的全量白名单: 主名 + 别名)
 	resolvedModel, _, allowed := validateAndResolveModel(model, config.CanonicalModels, config.Aliases)
 	if !allowed {
 		errMsg := fmt.Sprintf("The model '%s' does not exist or you do not have access to it.", model)

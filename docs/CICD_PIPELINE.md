@@ -1,6 +1,6 @@
 # Higress AI Gateway CI/CD 全链路参考手册
 
-> 更新日期：2026-11-22
+> 更新日期：2026-12-21（文档漂移对齐）
 > 适用范围：`nvd11/my-higress-svc` + `nvd11/my-argocd-manifests`
 > 编写原则：**本文以仓库当前代码为准**，不转述历史文档。旧文档
 > `docs/GITOPS_DEPLOYMENT_ARCHITECTURE.md` 存在若干过期描述，差异见
@@ -31,7 +31,7 @@
 | 问题 | 答案 |
 |---|---|
 | 有几条流水线 | 3 条：wasm 插件、dashboard 后端、dashboard 前端 |
-| 谁生成 `models_gen.go` / `ingress.yaml` 等 | CI 的 `sync-generated` job（bot 提交），禁止手改 |
+| 谁生成 `models_gen.go` / `ingress.yaml` 等 | 开发者在本地运行 `scripts/gen-pricing.sh` 并随提交入库；CI `test` job 的 Drift Guard 强制校验，禁止手改 |
 | wasm 镜像怎么上线 | CI 推 GHCR 并把 `wasm-plugin.yaml` 钉到 40 位 commit SHA，ArgoCD 轮询后热加载 |
 | 后端/前端镜像怎么上线 | CI 用 PAT 向清单仓发 `repository_dispatch`，清单仓 bot 改 `digest`，ArgoCD 轮询后滚动更新 |
 | ArgoCD 靠什么触发 | Git 轮询，没有 webhook |
@@ -71,7 +71,7 @@ graph TB
 
     APP --> ACT
     ACT --> GHCR
-    ACT -->|bot commit 生成物 / 钉 SHA| APP
+    ACT -->|钉 wasm 镜像 SHA / 派发 digest| APP
     ACT -->|repository_dispatch| MAN
     MAN -->|bot commit digest| MAN
     ARGO -->|轮询 main| APP
@@ -120,23 +120,23 @@ graph TB
 
 ```mermaid
 flowchart LR
-    P["push main"] --> S["job1 sync-generated"]
-    P --> T["job2 test"]
-    S --> B["job3 build-and-deploy"]
-    T --> B
-    B --> SM["job4 smoke<br/>（需 SMOKE_BASE_URL）"]
+    P["push main / PR"] --> T["job1 test<br/>- 重新生成 + Drift Guard<br/>- 密钥扫描 / 规格校验<br/>- go vet + go test"]
+    T --> B["job2 build-and-deploy"]
+    B --> SM["job3 smoke<br/>（需 SMOKE_BASE_URL）"]
 ```
 
-### 4.1 job1 `sync-generated`（仅 main push）
+### 4.1 job1 `test`（push + PR）
 
 | 步骤 | 说明 |
 |---|---|
-| checkout | `fetch-depth: 0` |
-| 生成 | `bash scripts/gen-pricing.sh` |
-| 判定 | 4 个生成物是否有 diff |
-| 提交 | bot 身份 commit + push，失败 `pull --rebase` 重试 3 次 |
+| 重新生成 | `bash scripts/gen-pricing.sh` 重新生成 4 个产物 |
+| **Drift Guard** | 对 4 个生成物检查 `git diff` 与未跟踪文件；只要与 `config.yaml` 不一致即 `::error::` 并 `exit 1` 飘红 |
+| 密钥扫描 | `python3 scripts/secret-scan.py`，扫描 `git ls-files` 全部文本 |
+| WasmPlugin 规格校验 | 必须存在 `failStrategy`、`virtual_keys:` 占位；镜像禁止 `:latest`，必须是 40 位 SHA |
+| `go vet` | finops-audit、ai-gatekeeper |
+| `go test` | 两个插件全量单测 |
 
-固定回写清单（workflow 第 58 行）：
+Drift Guard 锁定的 4 个生成物：
 
 ```
 plugins/finops-audit/pkg/finops/pricing_gen.go
@@ -145,33 +145,28 @@ mcp-bridge.yaml
 ingress.yaml
 ```
 
-提交信息：`chore(gitops): regenerate artifacts from config.yaml [skip ci]`
+> 修复方式：本地运行 `bash scripts/gen-pricing.sh`，把 4 个生成物与 `config.yaml` 一起提交。
+> 该 job **不自动回写**任何文件（v3.7 硬护栏，2026-12-21 恢复）。
 
-> 该 job **不写任何 `.go` 源文件**，只写上述 4 个生成物。
-
-### 4.2 job2 `test`（push + PR）
-
-| 步骤 | 说明 |
-|---|---|
-| 重新生成 | 保证测试使用最新产物（不提交） |
-| 密钥扫描 | `python3 scripts/secret-scan.py`，扫描 `git ls-files` 全部文本 |
-| WasmPlugin 规格校验 | 必须存在 `failStrategy`、`virtual_keys:` 占位；镜像禁止 `:latest`，必须是 40 位 SHA |
-| `go vet` | finops-audit、ai-gatekeeper |
-| `go test` | 两个插件全量单测 |
-
-密钥扫描当前规则（`scripts/secret-scan.py:38-45`）：
+密钥扫描当前规则（`scripts/secret-scan.py` 的 `PATTERNS`）：
 
 ```
-sk-[A-Za-z0-9_-]{20,}
-AIza[0-9A-Za-z_-]{30,}
------BEGIN [A-Z ]*PRIVATE KEY-----
+sk-[A-Za-z0-9_-]{20,}                    # OpenAI 风格 key
+oc_sk_[A-Za-z0-9_-]{20,}                 # OpenCode Go / Console key
+AIza[0-9A-Za-z_-]{30,}                   # Google API key
+-----BEGIN [A-Z ]*PRIVATE KEY-----       # 私钥块
+sshpass\s+-p\s+...                       # sshpass 明文口令
+echo <字面量> | sudo -S                   # sudo 明文口令
+(?i)\b(?:pass(?:word|wd)|pwd)\s*[:=]\s*... # 明文 password 赋值
+_(?:PASSWORD|PASSWD|PWD)"\s*,\s*"[^"]{6,}"  # getEnv 硬编码默认口令
 ```
 
-> 注意：`oc_sk_...` 这类新格式**不会命中**，见第 11 章。
+> 命中行含 `ALLOWLIST` 占位词（`redacted` / `example` / `smoke` / `${` 等）时放行；
+> `oc_sk_` 规则已补齐（2026-11-22 审计项 #2 已修复）。
 
-### 4.3 job3 `build-and-deploy`
+### 4.2 job2 `build-and-deploy`
 
-前置：`needs: [sync-generated, test]`；PR 时 `sync-generated` 为 skipped 也放行。
+前置：`needs: test`（PR 也可构建并上传 artifact，但不推镜像、不改 `wasm-plugin.yaml`）。
 
 | 步骤 | 条件 | 说明 |
 |---|---|---|
@@ -198,7 +193,7 @@ COPY plugin.wasm /plugin.wasm
 
 镜像带 `provenance: true`、`sbom: true`。
 
-### 4.4 job4 `smoke`
+### 4.3 job3 `smoke`
 
 条件：`github.ref == refs/heads/main` 且 `vars.SMOKE_BASE_URL != ''`。
 
@@ -207,7 +202,7 @@ COPY plugin.wasm /plugin.wasm
 | 编号 | 断言 |
 |---|---|
 | G1 | 缺失 Key → 401 |
-| G1-b | 伪造 Key → 401 且 body 含 `unauthorized` |
+| G1-b | 伪造 Key → 401 且 body 含 `unauthorized`（`code=unauthorized`） |
 | G2 | 未纳管模型 → 400 `model_not_found` |
 | G5 | `/v1/models` 数量等于 `EXPECTED_MODELS`，且不暴露别名 |
 | G6 | 真实模型 `deepseek-v4.1-flash-1017` → 200 |
@@ -218,10 +213,10 @@ COPY plugin.wasm /plugin.wasm
 |---|---|---|
 | `BASE_URL` | `vars.SMOKE_BASE_URL` | 无（未设置则跳过整个 job） |
 | `SMOKE_API_KEY` | `secrets.SMOKE_API_KEY` | 无 |
-| `EXPECTED_MODELS` | `vars.SMOKE_EXPECTED_MODELS` | `9` |
+| `EXPECTED_MODELS` | `vars.SMOKE_EXPECTED_MODELS` | `12`（与 `config.yaml` 当前主名数一致） |
 | `WAIT_ATTEMPTS` / `WAIT_INTERVAL` | 脚本内 | 6 次 / 20s |
 
-### 4.5 Wasm 交付的关键约束
+### 4.4 Wasm 交付的关键约束
 
 1. `wasm-plugin.yaml` 中的镜像 tag 必须是 40 位 commit SHA，禁止 `latest`。
 2. `ai-gatekeeper` 是 `FAIL_CLOSE`：`virtual_keys` 为空会导致全站 401。
@@ -419,14 +414,14 @@ spec:
 ### 6.4 一次 config.yaml 变更的产物流转
 
 ```
-config.yaml
-   │  CI job1 sync-generated
+config.yaml (+ 本地 bash scripts/gen-pricing.sh 生成产物, 随同一提交入库)
+   │  CI job1 test: 重新生成 + Drift Guard (git diff --exit-code)
    ├─► pricing_gen.go ──► finops-audit 编译进 wasm
    ├─► models_gen.go ───► ai-gatekeeper 编译进 wasm
    ├─► mcp-bridge.yaml ─► ArgoCD apply
    └─► ingress.yaml ────► ArgoCD apply
 
-CI job3 build-and-deploy
+CI job2 build-and-deploy
    └─► wasm-plugin.yaml 钉新 SHA ─► ArgoCD apply ─► Envoy 热加载
 ```
 
@@ -503,7 +498,7 @@ WasmPlugin.defaultConfig
 | `ARGOCD_MANIFESTS_DISPATCH_TOKEN` | Secret（PAT） | 向后端/前端清单仓发 `repository_dispatch` |
 | `SMOKE_API_KEY` | Secret | 冒烟测试用 Virtual Key |
 | `SMOKE_BASE_URL` | Variable | 冒烟目标地址；为空则跳过 smoke job |
-| `SMOKE_EXPECTED_MODELS` | Variable | `/v1/models` 期望数量；未设置时默认 9 |
+| `SMOKE_EXPECTED_MODELS` | Variable | `/v1/models` 期望数量；未设置时默认 12 |
 
 ---
 
@@ -587,15 +582,17 @@ syncPolicy:
 
 | 步 | 事件 | 估计耗时 |
 |---|---|---|
-| 1 | push / merge 到 main | — |
-| 2 | `sync-generated` 与 `test` 并行启动 | 0:00 |
-| 3 | test 通过；sync bot 提交 4 个生成物 | 1–2 min |
+| 1 | 本地改 `config.yaml` + 运行 `scripts/gen-pricing.sh`，把配置与 4 个产物一起 push / merge 到 main | — |
+| 2 | `test` job 启动（重新生成 + Drift Guard + 单测） | 0:00 |
+| 3 | test 通过 | 1–2 min |
 | 4 | `build-and-deploy` 编译、推镜像、签名、钉 SHA | 2–4 min |
 | 5 | ArgoCD 下一次轮询看到新 commit | 0–3 min |
 | 6 | apply Ingress / McpBridge / WasmPlugin，Envoy 热加载 | 秒级–1 min |
 | 7 | PostSync Hook 回填上游 Key | 10–30 s |
 | 8 | smoke 契约测试 | 约 1 min |
 | 合计 | | **约 5–10 分钟** |
+
+> 注意：若忘记提交生成物，`test` 会在 Drift Guard 处直接飘红，不会进入构建/部署。
 
 ### 9.2 修改 wasm 源码
 
@@ -663,22 +660,23 @@ curl -s https://<gateway>/v1/chat/completions \
 
 ---
 
-## 11. 已知问题与待办（2026-11-22 审计）
+## 11. 已知问题与待办（2026-12-21 对齐）
 
-| # | 级别 | 问题 | 证据 | 建议 |
+| # | 级别 | 问题 | 证据 / 状态 | 建议 |
 |---|---|---|---|---|
 | 1 | 高 | 旧文档曾含明文 SSH / sudo 口令（仓库为 PUBLIC） | 2026-11-22 已从工作树移除；Git 历史仍保留（自 `782eaca` / `6aa977c` 起） | 立即轮换两套口令；历史是否用 `git filter-repo` 清理另行评估 |
-| 2 | 高 | 密钥扫描不识别 `oc_sk_` 新格式 | `scripts/secret-scan.py:38-45` 实测 `oc_sk_...` 返回 False | 增加 `oc_sk_[A-Za-z0-9_-]{20,}` 规则 |
-| 3 | 中 | 文档声称的漂移护栏已不存在 | `git log -S "git diff --exit-code"` 显示 `9b22bb1` 删除；当前 workflow 无该步骤 | 要么恢复护栏，要么修正文档 |
-| 4 | 中 | smoke 模型数量与实际不一致 | 脚本默认 9；`config.yaml` 当前 10；旧文档写 11 | 统一由 `SMOKE_EXPECTED_MODELS` 管理并写入文档 |
+| 2 | ✅ 已修复 | 密钥扫描不识别 `oc_sk_` 新格式 | `scripts/secret-scan.py` 已加入 `oc_sk_`、`sshpass`、`sudo -S`、明文 password 规则 | — |
+| 3 | ✅ 已修复 | 漂移护栏（`git diff --exit-code`）曾缺失 | 2026-12-21 已在 `test` job 补回 Drift Guard；移除 `sync-generated` 自动回写 job，生成物必须随提交入库 | — |
+| 4 | ✅ 已修复 | smoke 模型数量与实际不一致 | `smoke.sh` 与 workflow 默认值统一为 12；各文档已同步 | 新增模型时同步 `SMOKE_EXPECTED_MODELS` |
 | 5 | 中 | smoke 可能测到旧版本 | smoke 只等「可达」，不等 Argo 同步完成 | 增加版本断言或轮询 `/v1/models` 期望值 |
-| 6 | 中 | 「配置 + 产物」并非原子提交 | trigger commit → 生成物 commit → 钉 SHA commit 三次提交 | 文档不要宣称原子性；或改为 PR 内生成 |
-| 7 | 中 | key-sync 用 merge patch，删除 provider 后旧 Key 残留 | `key-sync-job.yaml` 第 135 行 | 改为整体替换或先清空再写入 |
+| 6 | ✅ 已修复 | 「配置 + 产物」并非原子提交 | 移除 bot 自动回写后，配置与产物须同一提交；Drift Guard 强制校验（钉 SHA 仍为 CI 随后单独提交，属预期） | — |
+| 7 | 中 | key-sync 的 `upstream_keys` 用 merge patch，删除 provider 后旧 Key 残留 | `key-sync-job.yaml`（`virtual_keys` 已改为 JSON Patch 整体替换，`upstream_keys` 仍是 merge） | 改为整体替换或先清空再写入 |
 | 8 | 低 | 后端/前端并发构建无顺序保证 | 清单仓仅串行化写入，不校验新旧 | 在 payload 带 build 时间/commit，旧构建丢弃 |
 | 9 | 低 | 清单仓残留废弃项 | 白名单仍含 `higress-gemini-adapter`；`update-image-tag.yml` 仍用 `checkout@v3` | 清理白名单与旧 workflow |
-| 10 | 低 | 旧文档技术参数过期 | Go 1.24 vs 实际 1.26；触发路径未更新 | 以本文为准，逐步修订旧文档 |
+| 10 | ✅ 已修复 | 旧文档技术参数过期 | 2026-12-21 已统一：Go 1.26、触发路径含 `config.yaml`、模型数量 12/25 键；历史基线文档已加注记 | 新增变更时以本文与 `config.yaml` 为准 |
 | 11 | 设计限制 | 生成器忽略 `upstream_url` 的 path | `pricinggen` 仅解析 scheme/host/port | 接入带路径前缀的上游时需在 gatekeeper 或注解层补 rewrite |
 | 12 | 设计限制 | `fallback` 字段未实现 | gatekeeper 无降级逻辑 | 如需 429 自动回退，需单独开发 |
+| 13 | ✅ 已修复 | `dashboard-api` 无数据库时的兜底模型列表仍含旧模型（gemini-3.8 等） | 2026-12-21 已改为 `defaultModelFilterOptions`，对齐当前 `config.yaml` 12 个模型的 upstream_model 去重结果 | — |
 
 ---
 
@@ -708,13 +706,14 @@ curl -s https://<gateway>/v1/chat/completions \
 
 ### 12.3 CI / 冒烟
 
-- [ ] 更新仓库 Variable `SMOKE_EXPECTED_MODELS`（当前 10，新增 2 个则为 12）；
+- [ ] 更新仓库 Variable `SMOKE_EXPECTED_MODELS`（当前 12，新增模型时同步递增）；
 - [ ] 确认 `smoke.sh` 使用的真实模型仍然存在。
 
 ### 12.4 发布与验证
 
-- [ ] 合并后观察 `sync-generated` / `test` / `build-and-deploy` 全绿；
-- [ ] 确认 bot 已回写 4 个生成物且 `wasm-plugin.yaml` 已钉新 SHA；
+- [ ] 本地先运行 `bash scripts/gen-pricing.sh` 并提交 4 个生成物；
+- [ ] 合并后观察 `test` / `build-and-deploy` / `smoke` 全绿；
+- [ ] 确认 `wasm-plugin.yaml` 已钉新 SHA；
 - [ ] ArgoCD `Synced / Healthy`；
 - [ ] key-sync Job 成功且回读校验通过；
 - [ ] `GET /v1/models` 数量正确；
@@ -724,8 +723,8 @@ curl -s https://<gateway>/v1/chat/completions \
 ### 12.5 部署顺序注意
 
 1. **先写 OCI Vault，再合并 `secrets.yaml`**：ExternalSecret 缺 key 会 Degraded；
-2. **先生成物提交，再钉镜像 SHA**：这是 CI 自动完成的，不要手工干预；
-3. **不要手改生成物**：下一次 CI 会覆盖，且当前已无漂移护栏。
+2. **改 `config.yaml` 必须连同 4 个生成物一起提交**：CI `test` 的 Drift Guard 会校验，漏提交直接飘红；
+3. **不要手改生成物**：CI 会重新生成比对并报错，请改 `config.yaml` 后跑 `scripts/gen-pricing.sh`。
 
 ---
 
@@ -735,7 +734,7 @@ curl -s https://<gateway>/v1/chat/completions \
 
 | 文件 | 职责 |
 |---|---|
-| `.github/workflows/wasm-plugin-ci-cd.yml` | 生成物回写、单测、编译、推送、签名、钉 SHA、冒烟 |
+| `.github/workflows/wasm-plugin-ci-cd.yml` | Drift Guard、单测、编译、推送、签名、钉 SHA、冒烟 |
 | `.github/workflows/backend-ci-cd.yml` | 后端测试、镜像、签名、digest dispatch |
 | `.github/workflows/frontend-ci-cd.yml` | 前端类型检查、构建、镜像、签名、digest dispatch |
 | `.github/dependabot.yml` | Go / npm / Actions 每周依赖更新 |
@@ -788,3 +787,4 @@ curl -s https://<gateway>/v1/chat/completions \
 | 日期 | 变更 |
 |---|---|
 | 2026-11-22 | 首版：按当前代码重写 CI/CD 全链路，修正旧文档 4 处过期描述，补充 12 项审计发现 |
+| 2026-12-21 | 文档漂移对齐：密钥扫描规则补 `oc_sk_` 等、smoke 默认模型数统一为 12、第 11 章状态更新、旧基线文档加现状注记；恢复 `test` 的 Drift Guard 硬护栏并移除 `sync-generated` 回写 job；修正 `logs.go` 兜底模型列表 |
