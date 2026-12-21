@@ -197,7 +197,7 @@ COPY plugin.wasm /plugin.wasm
 
 条件：`github.ref == refs/heads/main` 且 `vars.SMOKE_BASE_URL != ''`。
 
-`scripts/smoke.sh` 断言：
+`scripts/smoke.sh` 断言（详细流程、`.env` 用法与 `smoke` Key 管理见 [`SMOKE_TEST_GUIDE.md`](./SMOKE_TEST_GUIDE.md)）：
 
 | 编号 | 断言 |
 |---|---|

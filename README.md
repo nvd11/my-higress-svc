@@ -120,6 +120,7 @@ my-higress-svc/
 │   ├── GITOPS_DEPLOYMENT_ARCHITECTURE.md  # 双集群 GitOps 与 CI/CD 规范
 │   ├── CICD_PIPELINE.md        # ★ CI/CD 全链路参考手册 (含已知问题审计)
 │   ├── VIRTUAL_KEY_MANAGEMENT.md          # ★ Virtual Key 创建/轮换/撤销/排障 SOP
+│   ├── SMOKE_TEST_GUIDE.md     # ★ Smoke Test 流程与 Key 管理指南
 │   ├── MODEL_GOVERNANCE_PLAN.md           # 治理方案 v1 (路线 C, 已被 V3 取代, 仅存档)
 │   └── MODEL_GOVERNANCE_PLAN_V3.md        # ★ 治理方案 v3.7 (路线乙 ai-gatekeeper, 现行)
 ├── plugins/
@@ -136,6 +137,7 @@ my-higress-svc/
 - 📋 **[详细需求规格说明书 (`docs/REQUIREMENTS.md`)](./docs/REQUIREMENTS.md)**：包含业务痛点深度溯源、功能性/非功能性需求矩阵及性能 KPI；
 - 🎯 **[交付目标与里程碑计划 (`docs/DELIVERY_GOALS.md`)](./docs/DELIVERY_GOALS.md)**：包含四阶段实施路径（Phase 1 极速试驾 ➔ Phase 2 Wasm 开发 ➔ Phase 3 看板联调 ➔ Phase 4 GitOps 上云）与验收准则；
 - 🔑 **[Virtual Key 管理指南 (`docs/VIRTUAL_KEY_MANAGEMENT.md`)](./docs/VIRTUAL_KEY_MANAGEMENT.md)**：解析真源链路与「创建 / 轮换 / 撤销 / 排障」完整操作手册；
+- 🧪 **[Smoke Test 流程与 Key 管理指南 (`docs/SMOKE_TEST_GUIDE.md`)](./docs/SMOKE_TEST_GUIDE.md)**：本地/CI 冒烟流程、断言矩阵、`.env` 用法与 `smoke` Key 轮换策略；
 - ⚙️ **[CI/CD 全链路参考手册 (`docs/CICD_PIPELINE.md`)](./docs/CICD_PIPELINE.md)**与 **[GitOps 部署架构 (`docs/GITOPS_DEPLOYMENT_ARCHITECTURE.md`)](./docs/GITOPS_DEPLOYMENT_ARCHITECTURE.md)**：流水线、部署与运维速查。
 
 ---
