@@ -384,36 +384,46 @@ gh secret set SMOKE_API_KEY < /tmp/higress-new-key.txt
 
 配置后，下一次 `main` 分支的 wasm workflow / `workflow_dispatch` 会执行 `Post-Deploy Smoke Test`（不再 skipped）。
 
-### 7.2 本机手工 smoke（不在 Git 仓库保存明文）
+### 7.2 本机手工 smoke（`.env` 自动加载）
 
-方式 A · 临时环境变量：
+`scripts/smoke.sh` 已兼容 dotenv 习惯：**默认自动读取仓库根目录 `.env`**（gitignored），
+且**已存在的环境变量优先，不会被 `.env` 覆盖**（对齐 `python-dotenv` 的 `override=False` 行为）。
+
+方式 A · 仓库根目录 `.env`（推荐，仓库内零提交明文）：
+
+```bash
+cd /path/to/my-higress-svc
+cp .env.example .env
+chmod 600 .env
+# 编辑 .env 填入真实值（BASE_URL / SMOKE_API_KEY，可选 EXPECTED_MODELS）
+./scripts/smoke.sh        # 或 bash scripts/smoke.sh
+```
+
+`.env` 已被仓库 `.gitignore` 忽略（可用 `git check-ignore -v .env` 确认），
+**严禁 `git add -f .env`**；公开仓库尤其不要把它加入版本库。
+
+方式 B · 临时环境变量（优先级最高，可覆盖 `.env`）：
 
 ```bash
 BASE_URL=https://higress.jppwl.asia SMOKE_API_KEY='sk-...' bash scripts/smoke.sh
 ```
 
-方式 B · 仓库外私有 env 文件（推荐）：
+方式 C · 外部私有 env 文件（脚本外位置）：
 
 ```bash
-install -d -m 700 ~/.config/higress
-umask 077
-cat > ~/.config/higress/smoke.env <<'EOF'
-BASE_URL=https://higress.jppwl.asia
-SMOKE_API_KEY=sk-<替换为你的key>
-EOF
-chmod 600 ~/.config/higress/smoke.env
+SMOKE_ENV_FILE=~/.config/higress/smoke.env bash scripts/smoke.sh
 ```
 
-使用时：
+也可以继续手动加载：
 
 ```bash
 set -a; source ~/.config/higress/smoke.env; set +a
-cd /path/to/my-higress-svc
 bash scripts/smoke.sh
 ```
 
-> `scripts/smoke.sh` 不会自动读取 `.env` 文件，必须显式 `source`；
-> 仓库 `.gitignore` 已忽略 `.env`，但 `~/.config/higress/smoke.env` 才是更推荐的私密位置。
+> 加载器说明：`scripts/smoke.sh` 内置轻量 dotenv 解析器，支持空行、`#` 注释、
+> `KEY=VALUE`、`export KEY=VALUE`、单/双引号；**不执行文件中的任意 shell 代码**；
+> 已导出的进程环境变量优先于文件值。`SMOKE_ENV_FILE` 可指定任意 env 文件路径。
 
 ---
 

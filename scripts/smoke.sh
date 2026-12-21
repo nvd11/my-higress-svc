@@ -6,17 +6,74 @@
 # 不碰集群、不读数据库 —— 只看客户端能看到的行为。
 #
 # 用法:
+#   # 方式 A: 直接传环境变量 (优先于 .env)
 #   BASE_URL=https://higress.jppwl.asia SMOKE_API_KEY=sk-xxx ./scripts/smoke.sh
+#   # 方式 B: 使用仓库根目录 .env (gitignored, 自动加载; 已存在的环境变量优先)
+#   cp .env.example .env   # 填入真实值, chmod 600 .env
+#   ./scripts/smoke.sh
+#   # 方式 C: 指定另一个 env 文件
+#   SMOKE_ENV_FILE=~/.config/higress/smoke.env ./scripts/smoke.sh
 #
 # 环境变量:
 #   BASE_URL          必填, 网关根地址 (不带 /v1)
 #   SMOKE_API_KEY     必填, 一把合法的 Virtual Key
 #   EXPECTED_MODELS   可选, /v1/models 应返回的主名数量 (默认 12, 与 config.yaml 主名数一致)
 #   WAIT_ATTEMPTS     可选, 等待网关就绪的重试次数 (默认 6, 每次间隔 20s)
+#   SMOKE_ENV_FILE    可选, 指定要加载的 env 文件 (默认脚本上级目录的 .env)
 #
 # 退出码: 0 = 全部通过; 非 0 = 有契约被破坏
 # ==============================================================================
 set -uo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# 轻量 dotenv 加载器: 仅解析 KEY=VALUE / export KEY=VALUE / 引号 / 注释行，
+# 不执行文件中的 shell 代码；已存在于进程环境的变量优先，不被 .env 覆盖。
+load_env_file() {
+  local file="$1" line trimmed key val first last quoted
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    [ -z "$trimmed" ] && continue
+    case "$trimmed" in \#*) continue ;; esac
+    if [[ "$trimmed" == export[[:space:]]* ]]; then
+      trimmed="${trimmed#export}"
+      trimmed="${trimmed#"${trimmed%%[![:space:]]*}"}"
+    fi
+    if [[ "$trimmed" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      key="${BASH_REMATCH[1]}"
+      val="${BASH_REMATCH[2]}"
+      quoted=0
+      if [ "${#val}" -ge 2 ]; then
+        first="${val:0:1}"
+        last="${val: -1}"
+        if [ "$first" = '\"' ] && [ "$last" = '\"' ]; then
+          val="${val:1:${#val}-2}"; quoted=1
+        elif [ "$first" = "'" ] && [ "$last" = "'" ]; then
+          val="${val:1:${#val}-2}"; quoted=1
+        fi
+      fi
+      if [ "$quoted" -eq 0 ]; then
+        val="${val%"${val##*[![:space:]]}"}"
+        if [[ "$val" =~ ^(.*[^[:space:]])[[:space:]]+#.*$ ]]; then
+          val="${BASH_REMATCH[1]}"
+        fi
+      fi
+      if ! declare -p "$key" >/dev/null 2>&1; then
+        export "$key=$val"
+      fi
+    fi
+  done < "$file"
+}
+
+if [ -n "${SMOKE_ENV_FILE:-}" ] && [ ! -f "$SMOKE_ENV_FILE" ]; then
+  echo "❌ SMOKE_ENV_FILE 指定的文件不存在: $SMOKE_ENV_FILE" >&2
+  exit 1
+fi
+ENV_FILE="${SMOKE_ENV_FILE:-$REPO_ROOT/.env}"
+if [ -f "$ENV_FILE" ]; then
+  load_env_file "$ENV_FILE"
+fi
 
 : "${BASE_URL:?BASE_URL 未设置}"
 : "${SMOKE_API_KEY:?SMOKE_API_KEY 未设置}"

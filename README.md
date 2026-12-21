@@ -94,6 +94,7 @@
 ```text
 my-higress-svc/
 ├── README.md                   # 项目工程说明书（当前文件）
+├── .env.example                # 本地 smoke 环境变量模板 (复制为 gitignored 的 .env)
 ├── config.yaml                 # ★ 唯一真源：模型清单 / 别名 / 渠道 / 计费价目
 ├── wasm-plugin.yaml            # 双 Wasm 插件编排 (ai-gatekeeper + finops-audit)
 ├── ingress.yaml                # [生成物] 每个 provider 一条精确匹配路由, 无 catch-all
