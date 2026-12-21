@@ -369,7 +369,7 @@ rm -f /tmp/higress-virtual-keys.json /tmp/higress-virtual-keys.new.json /tmp/mod
 | 类型 | 名称 | 值 |
 |---|---|---|
 | Variable | `SMOKE_BASE_URL` | `https://higress.jppwl.asia`（**不带 `/v1`**） |
-| Variable | `SMOKE_EXPECTED_MODELS`（可选） | `12`（与 `config.yaml` 主名数同步） |
+| Variable | `SMOKE_EXPECTED_MODELS`（可选） | `13`（与 `config.yaml` 主名数同步） |
 | Secret | `SMOKE_API_KEY` | 新建的 `smoke` Virtual Key（或现有有效 key） |
 
 CLI 配置（推荐，避免 key 进 shell history）：
@@ -377,7 +377,7 @@ CLI 配置（推荐，避免 key 进 shell history）：
 ```bash
 cd /path/to/my-higress-svc
 gh variable set SMOKE_BASE_URL --body "https://higress.jppwl.asia"
-gh variable set SMOKE_EXPECTED_MODELS --body "12"
+gh variable set SMOKE_EXPECTED_MODELS --body "13"
 # 通过 stdin 传入，避免 secret 出现在命令行参数 / shell history：
 gh secret set SMOKE_API_KEY < /tmp/higress-new-key.txt
 ```

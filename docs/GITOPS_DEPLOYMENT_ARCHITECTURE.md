@@ -169,7 +169,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **全仓密钥扫描** | `scripts/secret-scan.py`：扫描 `git ls-files` 全部文本，覆盖 `sk-*`、`oc_sk_*`、`AIza*`、私钥块、`sshpass -p`、`sudo -S`、明文 password 等，带占位符白名单 | 每次 wasm 流水线 `test` job |
 | **镜像签名** | `cosign sign --yes <image>@<digest>`（keyless / OIDC），需 `id-token: write` | main 分支三套流水线 |
-| **部署后冒烟** | `scripts/smoke.sh`：无 Key→401、伪造 Key→401 `unauthorized`、未纳管模型→400 `model_not_found`、`/v1/models` 长度=`EXPECTED_MODELS`（默认 12）且不含别名、真实模型→200 | 配置了 `SMOKE_BASE_URL` 变量时，在写回后自动执行 |
+| **部署后冒烟** | `scripts/smoke.sh`：无 Key→401、伪造 Key→401 `unauthorized`、未纳管模型→400 `model_not_found`、`/v1/models` 长度=`EXPECTED_MODELS`（默认 13）且不含别名、真实模型→200 | 配置了 `SMOKE_BASE_URL` 变量时，在写回后自动执行 |
 | **依赖更新** | `.github/dependabot.yml`：gomod ×3、npm、actions、docker | 每周/每月 |
 
 > 历史 `sync-config.yml`（把 config.yaml 转 Base64 派发）已删除：该职责已被

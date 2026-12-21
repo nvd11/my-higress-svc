@@ -3,7 +3,7 @@
 > **文档版本**：v1.1.0 · **更新日期**：2026-12-21 · **核心维护者**：Jason & Aurora ❤️
 > **核心原则**：严格保证与旧版 `my-litellm-service` 数据库结构、报文格式及看板交互 100% 平滑兼容。
 >
-> **现状对齐（2026-12-21）**：模型清单与价目唯一真源为 `config.yaml`（当前 12 个主名 + 13 个别名，
+> **现状对齐（2026-12-21）**：模型清单与价目唯一真源为 `config.yaml`（当前 13 个主名 + 16 个别名，
 > provider 为 `a6api` 与 `opencode-go`）；鉴权已改为 `ai-gatekeeper` + WasmPlugin `defaultConfig.virtual_keys`
 > （由 `key-sync-job.yaml` 从 OCI Vault 回填），不再使用 Consumer CRD；Gemini / Yui / Rin 等条目为历史示例。
 
@@ -153,6 +153,7 @@ spec:
 | `deepseek-v4-pro-0813` | a6api | 0.00096 | 0.00354 | 0.0000295 |
 | `deepseek-v4.1-flash-1017-oc` | opencode-go | 0.15 | 0.60 | 0.003 |
 | `hy4-flash-free-oc` | opencode-go | 0 | 0 | 0 |
+| `subq-savant-1.4-free-oc` | opencode-go | 0 | 0 | 0 |
 
 > 价目变更只需修改 `config.yaml` 并运行 `bash scripts/gen-pricing.sh`，不要在本表手工维护价格。
 

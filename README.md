@@ -66,7 +66,7 @@
  └──────────────────────┘      └──────────────────────┘      └──────────────────────┘
 ```
 
-> 模型清单唯一真源为根目录 `config.yaml`（当前 **12 个主名 + 13 个别名 = 25 个合法键**，
+> 模型清单唯一真源为根目录 `config.yaml`（当前 **13 个主名 + 16 个别名 = 29 个合法键**，
 > provider 为 `a6api` 与 `opencode-go`）。`pricing_gen.go` / `models_gen.go` /
 > `mcp-bridge.yaml` / `ingress.yaml` 均由 `scripts/gen-pricing.sh` 自动生成，禁止手改。
 
@@ -110,7 +110,7 @@ my-higress-svc/
 │   └── dependabot.yml          # gomod / npm / actions / docker 依赖自动升级
 ├── scripts/
 │   ├── secret-scan.py          # 全仓明文密钥扫描 (CI 强制)
-│   └── smoke.sh                # 部署后契约冒烟 (401 / 400 / models=12 / 200)
+│   └── smoke.sh                # 部署后契约冒烟 (401 / 400 / models=13 / 200)
 ├── docs/
 │   ├── REQUIREMENTS.md         # 需求规格说明书 (v1.0 历史基线)
 │   ├── DELIVERY_GOALS.md       # 四阶段交付目标与里程碑 (v1.0 历史基线)

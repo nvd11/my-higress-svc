@@ -198,3 +198,21 @@ model_list:
       prompt_per_1m: 0.0
       completion_per_1m: 0.0
       cache_read_per_1m: 0.0
+
+  # 🆓 OpenCode Go 免费模型: SubQ Savant 1.4 Free (限时免费)
+  # 官方模型 ID: subq-savant-1.4-free
+  # 描述: Subquadratic 长上下文推理模型, 单请求最高 4M tokens, 支持 tool calling / 结构化输出 / 图片与 PDF 输入
+  - model_name: "subq-savant-1.4-free-oc"
+    aliases:
+      - "subq-savant-1.4-free"
+      - "subq-savant"
+      - "savant"
+    provider: "opencode-go"
+    protocol: "openai"
+    upstream_url: "https://opencode.ai/inference/go/v1/chat/completions"
+    upstream_model: "subq-savant-1.4-free"
+    api_key: "os.environ/OPENCODE_GO_API_KEY"
+    pricing:
+      prompt_per_1m: 0.0
+      completion_per_1m: 0.0
+      cache_read_per_1m: 0.0

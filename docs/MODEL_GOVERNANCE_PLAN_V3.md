@@ -28,7 +28,7 @@
 >   3. 新增全仓密钥扫描、post-deploy 冒烟契约（`scripts/smoke.sh`）、镜像 cosign keyless 签名、依赖 Dependabot；
 >   4. `ingress.yaml` 移除自相矛盾的 catch-all 兜底路由，统一为 **deny-by-default（未打标 → 404）**。
 > - **v3.8（2026-12-21 文档对齐现状）**：
->   1. 模型清单对齐 `config.yaml` 现状：**12 个主名 + 13 个别名 = 25 个合法键**，provider 为 `a6api` 与 `opencode-go`；
+>   1. 模型清单对齐 `config.yaml` 现状：**13 个主名 + 16 个别名 = 29 个合法键**，provider 为 `a6api` 与 `opencode-go`；
 >   2. 历史章节中的 `gemini-*` / 10 主名 / 22 键仅作为当时证据保留，现行配置以附录 10.2 与 `config.yaml` 为准；
 >   3. 401 响应 `code` 统一为代码实际的 `unauthorized`（G1-b）；
 >   4. CI 已恢复 G8 Drift Guard 硬护栏（`test` job 重新生成后检查 diff / 未跟踪生成物）。
@@ -49,7 +49,7 @@
 7. [三级回滚预案 (实测真实时效)](#7-三级回滚预案-实测真实时效)
 8. [分阶段实施计划 (直接开工 P0 ~ P4 实施路径)](#8-分阶段实施计划-直接开工-p0--p4-实施路径)
 9. [验收标准契约 (G1 ~ G8 完备矩阵与边界用例)](#9-验收标准契约-g1--g8-完备矩阵与边界用例)
-10. [附录：实测原始记录与 25 个键当前清单](#10-附录实测原始记录与-25-个键当前清单)
+10. [附录：实测原始记录与 29 个键当前清单](#10-附录实测原始记录与-29-个键当前清单)
 
 ---
 
@@ -62,7 +62,7 @@
 
 ### 🌟 路线乙（`ai-gatekeeper`）带来的降维打击收益：
 * **标准干净的错误契约**：未授权直接在网关边缘返回标准 `unauthorized`（401, code=unauthorized）；未纳管模型直接在网关边缘返回标准 `model_not_found`（400），**0 毫秒外网延迟，0 上游日志污染，0 逃逸可能**！
-* **终结 143 个模型宣告混乱**：`GET /v1/models` 由 `ai-gatekeeper` 在本地内存极速拦截并直出，仅宣告 `config.yaml` 中的 12 个主名，彻底根除客户端下拉框困惑！
+* **终结 143 个模型宣告混乱**：`GET /v1/models` 由 `ai-gatekeeper` 在本地内存极速拦截并直出，仅宣告 `config.yaml` 中的 13 个主名，彻底根除客户端下拉框困惑！
 * **完美的失败语义隔离（Failure Semantics）**：
   - `ai-gatekeeper` 设为 **`FAIL_CLOSE`**（Higress CRD 官方合法枚举）：安全第一，门卫挂了坚决关门；
   - `finops-audit` 设为 **`FAIL_OPEN`**：业务第一，财务审计挂了绝不影响大模型正常通信！
@@ -81,7 +81,7 @@ flowchart TD
             GateBuffer["0. SetRequestBodyBufferLimit(50MB)<br/>• 支撑 3.54MB 超长上下文 (92.7万 Tokens)"]
             GateReqID["1. 优先采用 Envoy 下发的 x-request-id<br/>• 只读优先，严禁盲目覆盖或逗号拼接"]
             GateAuth["2. Bearer Token 鉴权 (空配置一票否决)<br/>• 非法/缺失 ➔ 立即 401 (unauthorized) + 留痕"]
-            GateModels["3. GET /v1/models 内存直出<br/>• 仅返回 12 个主名 (不透传上游)"]
+            GateModels["3. GET /v1/models 内存直出<br/>• 仅返回 13 个主名 (不透传上游)"]
             GateRoute["4. 模型准入与别名改写<br/>• 未声明 ➔ 立即 400 (model_not_found) + 留痕<br/>• 别名 (1017-oc) ➔ 主名 (deepseek-v4.1-flash-1017-oc) ➔ 上游真名<br/>• 输出 x-original-model 与 x-consumer 标记"]
         end
 
@@ -99,7 +99,7 @@ flowchart TD
 
     Ingress --> GateBuffer --> GateReqID --> GateAuth
     GateAuth -- "未带 Key / 伪造" --> R401["HTTP 401 立即熔断 (上游调用次数 = 0)"]
-    GateAuth -- "请求 /v1/models" --> GateModels --> Ret10["HTTP 200 仅 12 个主名"]
+    GateAuth -- "请求 /v1/models" --> GateModels --> Ret10["HTTP 200 仅 13 个主名"]
     GateAuth -- "合法请求" --> GateRoute
     GateRoute -- "未纳管模型" --> R400["HTTP 400 model_not_found (本地秒拒)"]
     GateRoute -- "合法主名/别名" --> Layer2
@@ -124,11 +124,11 @@ flowchart TD
   2. **Token 鉴权与空配置安全语义（一票否决）**：
      - 校验 `Authorization: Bearer <Key>` 是否匹配 `virtual_keys` 字典，失败直接返回标准 JSON 401；成功则打上 `x-consumer: <alias>`；
      - **空 `virtual_keys` 语义明确**：当 `virtual_keys` 为空配置（未提供、解析为空或长度为 0）时，门卫在 `FAIL_CLOSE` 策略下默认**拒绝所有请求**（返回 401 `{"error":{"message":"Authentication unconfigured","type":"invalid_request_error","code":"unauthorized"}}`），**严禁回退为免鉴权放行**，杜绝配置漂移导致全网裸奔！
-  3. **模型准入查验**：检查 JSON 请求体中的 `model` 字段是否在 `config.yaml` 声明的 25 个键（12 主名 + 13 别名）中。不在则直接返回标准 JSON 400（`{"error":{"message":"The model 'xxx' does not exist or you do not have access to it.","type":"invalid_request_error","param":"model","code":"model_not_found"}}`）；
+  3. **模型准入查验**：检查 JSON 请求体中的 `model` 字段是否在 `config.yaml` 声明的 29 个键（13 主名 + 16 别名）中。不在则直接返回标准 JSON 400（`{"error":{"message":"The model 'xxx' does not exist or you do not have access to it.","type":"invalid_request_error","param":"model","code":"model_not_found"}}`）；
   4. **别名改写与原始名跟踪（R-2 机制）**：
      - 别名在请求体中先归一为主名，再改写为 `upstream_model`（如 `1017-oc` ➔ `deepseek-v4.1-flash-1017-oc` ➔ 上游 `deepseek-v4.1-flash`）；
      - 原始模型传递方案依 3.4 节执行；
-  5. **`/v1/models` 拦截**：命中该路径且为 GET 请求时，直接返回包含 12 个主名的标准 JSON，不向后透传；
+  5. **`/v1/models` 拦截**：命中该路径且为 GET 请求时，直接返回包含 13 个主名的标准 JSON，不向后透传；
   6. **阻断留痕（G7 安全可观测）**：本地返回 401/400 时，向 `dashboard-api` 异步发射一条审计拒绝记录（包含 `request_id`、`api_key_alias`、`model_requested`、`status_code` 与时间），供安全大屏检索。
 
 #### 📄 WasmPlugin 部署清单规格 (`wasm-plugin.yaml`)
@@ -182,6 +182,7 @@ spec:
       - "deepseek-v4-pro-0813"
       - "deepseek-v4.1-flash-1017-oc"
       - "hy4-flash-free-oc"
+      - "subq-savant-1.4-free-oc"
     aliases:
       "kimi": "kimi-k3"
       "glm": "glm-5.3"
@@ -196,6 +197,9 @@ spec:
       "1017-oc": "deepseek-v4.1-flash-1017-oc"
       "oc-1017": "deepseek-v4.1-flash-1017-oc"
       "hy4-free-oc": "hy4-flash-free-oc"
+      "subq-savant-1.4-free": "subq-savant-1.4-free-oc"
+      "subq-savant": "subq-savant-1.4-free-oc"
+      "savant": "subq-savant-1.4-free-oc"
 ```
 
 ---
@@ -384,7 +388,7 @@ gantt
 3. 新建 `plugins/ai-gatekeeper` 工程，实现：
    - 50MB 内存缓冲配置（单测覆盖 3.5MB 大报文）；
    - 虚拟 Key 鉴权（空配置一票否决）；
-   - `/v1/models` 本地返回 12 个主名；
+   - `/v1/models` 本地返回 13 个主名；
    - 模型准入阻断（400 `model_not_found`）与别名改写；
    - 请求头/审计事件注入（单测验证向后传递）；
    - 多跳逗号 `x-request-id` 清洗过滤；
@@ -427,16 +431,16 @@ gantt
 | **G1-b** | 非法 Key 被拒边界分支 | 伪造 Token 请求，断言 401 且 `code=unauthorized`，**上游调用次数 = 0**。 |
 | **G1-c** | 空 `virtual_keys` 配置边界分支 | 门卫配置清空后请求，断言 401 且 `message` 包含 `Authentication unconfigured`，**上游调用次数 = 0**。 |
 | **G2** | 调用未声明模型在边缘返回 **标准 HTTP 400** | 请求 `definitely-not-a-model`，返回标准 `model_not_found`，**上游调用次数 = 0** 且不打扰上游 A6。 |
-| **G3** | 13 个别名全部可用且上游真名命中 | 逐个用别名请求，断言 200 且上游返回真实模型结果。 |
+| **G3** | 16 个别名全部可用且上游真名命中 | 逐个用别名请求，断言 200 且上游返回真实模型结果。 |
 | **G4** | 真实状态码与原始模型名如实记录 | 检查 MySQL 账本：`status_code` 真实记录（200/400/500 如实反映），`model_requested` 保留客户端原始名（若采用方案 B 则记录上游真名），`model_used` 记录上游真名。 |
-| **G5** | `GET /v1/models` 仅暴露 12 个主名 | 请求 `/v1/models`，断言返回 `data` 长度恰好为 12，别名与上游未声明模型 100% 隐藏。 |
+| **G5** | `GET /v1/models` 仅暴露 13 个主名 | 请求 `/v1/models`，断言返回 `data` 长度恰好为 13，别名与上游未声明模型 100% 隐藏。 |
 | **G6** | 3.54MB 超长上下文平稳穿透 | 发送 92.7万 Tokens 的超大 Prompt，门卫不报 413，上游正常流式响应。 |
 | **G7** | 阻断请求留痕可审计 | 触发 400/401 阻断后，`dashboard-api` 或审计日志能按 `request_id` 检索到阻断事件与原因。 |
 | **G8** | CI 生成物一致性 | `test` job 运行 `scripts/gen-pricing.sh` 后执行 Drift Guard：4 份生成物与 `config.yaml` 存在 diff 或未跟踪生成物即 `exit 1` 飘红（2026-12-21 恢复）；单测另有 `TestPricingGeneratedFromConfigYAML` 校验价目与配置一致。 |
 
 ---
 
-## 10. 附录：实测原始记录与 25 个键当前清单
+## 10. 附录：实测原始记录与 29 个键当前清单
 
 ### 10.1 真实流量大报文分布统计 (近 7 天数据源)
 根据生产 MySQL 审计账本统计：
@@ -448,7 +452,7 @@ gantt
   - 报文估算体积：**3.54 MB**
 * 结论：将门禁缓冲设为 **50MB** 具有绝对必要性，现存生产插件已稳定承接。
 
-### 10.2 对齐 `config.yaml` 现状的 12 主名 + 13 别名（共 25 个键全量基准表）
+### 10.2 对齐 `config.yaml` 现状的 13 主名 + 16 别名（共 29 个键全量基准表）
 
 | # | 客户端请求 `model` | 类型 | 网关主名 | 改写为（上游真名） | 所属供应商渠道 |
 |:---:|---|:---:|---|---|---|
@@ -477,7 +481,11 @@ gantt
 | 23 | `oc-1017` | 别名 | `deepseek-v4.1-flash-1017-oc` | `deepseek-v4.1-flash` | opencode-go |
 | 24 | **`hy4-flash-free-oc`** | **主名** | `hy4-flash-free-oc` | `hy4-flash-free` | opencode-go |
 | 25 | `hy4-free-oc` | 别名 | `hy4-flash-free-oc` | `hy4-flash-free` | opencode-go |
+| 26 | **`subq-savant-1.4-free-oc`** | **主名** | `subq-savant-1.4-free-oc` | `subq-savant-1.4-free` | opencode-go |
+| 27 | `subq-savant-1.4-free` | 别名 | `subq-savant-1.4-free-oc` | `subq-savant-1.4-free` | opencode-go |
+| 28 | `subq-savant` | 别名 | `subq-savant-1.4-free-oc` | `subq-savant-1.4-free` | opencode-go |
+| 29 | `savant` | 别名 | `subq-savant-1.4-free-oc` | `subq-savant-1.4-free` | opencode-go |
 
-> **准入总括**：除上述 25 个合法 Key（12 主名 + 13 别名）之外，任何未声明的模型名（如 `definitely-not-a-model`）
+> **准入总括**：除上述 29 个合法 Key（13 主名 + 16 别名）之外，任何未声明的模型名（如 `definitely-not-a-model`）
 > 均由 `ai-gatekeeper` 在网关边缘直接返回 **HTTP 400 `model_not_found`**，上游调用次数恒为 0。
 > 本表为 2026-12-21 快照，若 `config.yaml` 有变更请以 `plugins/ai-gatekeeper/models_gen.go` 为机械校验基准。

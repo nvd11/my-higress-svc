@@ -213,7 +213,7 @@ COPY plugin.wasm /plugin.wasm
 |---|---|---|
 | `BASE_URL` | `vars.SMOKE_BASE_URL` | 无（未设置则跳过整个 job） |
 | `SMOKE_API_KEY` | `secrets.SMOKE_API_KEY` | 无 |
-| `EXPECTED_MODELS` | `vars.SMOKE_EXPECTED_MODELS` | `12`（与 `config.yaml` 当前主名数一致） |
+| `EXPECTED_MODELS` | `vars.SMOKE_EXPECTED_MODELS` | `13`（与 `config.yaml` 当前主名数一致） |
 | `WAIT_ATTEMPTS` / `WAIT_INTERVAL` | 脚本内 | 6 次 / 20s |
 
 ### 4.4 Wasm 交付的关键约束
@@ -498,7 +498,7 @@ WasmPlugin.defaultConfig
 | `ARGOCD_MANIFESTS_DISPATCH_TOKEN` | Secret（PAT） | 向后端/前端清单仓发 `repository_dispatch` |
 | `SMOKE_API_KEY` | Secret | 冒烟测试用 Virtual Key |
 | `SMOKE_BASE_URL` | Variable | 冒烟目标地址；为空则跳过 smoke job |
-| `SMOKE_EXPECTED_MODELS` | Variable | `/v1/models` 期望数量；未设置时默认 12 |
+| `SMOKE_EXPECTED_MODELS` | Variable | `/v1/models` 期望数量；未设置时默认 13 |
 
 ---
 
@@ -667,16 +667,16 @@ curl -s https://<gateway>/v1/chat/completions \
 | 1 | 高 | 旧文档曾含明文 SSH / sudo 口令（仓库为 PUBLIC） | 2026-11-22 已从工作树移除；Git 历史仍保留（自 `782eaca` / `6aa977c` 起） | 立即轮换两套口令；历史是否用 `git filter-repo` 清理另行评估 |
 | 2 | ✅ 已修复 | 密钥扫描不识别 `oc_sk_` 新格式 | `scripts/secret-scan.py` 已加入 `oc_sk_`、`sshpass`、`sudo -S`、明文 password 规则 | — |
 | 3 | ✅ 已修复 | 漂移护栏（`git diff --exit-code`）曾缺失 | 2026-12-21 已在 `test` job 补回 Drift Guard；移除 `sync-generated` 自动回写 job，生成物必须随提交入库 | — |
-| 4 | ✅ 已修复 | smoke 模型数量与实际不一致 | `smoke.sh` 与 workflow 默认值统一为 12；各文档已同步 | 新增模型时同步 `SMOKE_EXPECTED_MODELS` |
+| 4 | ✅ 已修复 | smoke 模型数量与实际不一致 | `smoke.sh` 与 workflow 默认值统一为 13；各文档已同步 | 新增模型时同步 `SMOKE_EXPECTED_MODELS` |
 | 5 | 中 | smoke 可能测到旧版本 | smoke 只等「可达」，不等 Argo 同步完成 | 增加版本断言或轮询 `/v1/models` 期望值 |
 | 6 | ✅ 已修复 | 「配置 + 产物」并非原子提交 | 移除 bot 自动回写后，配置与产物须同一提交；Drift Guard 强制校验（钉 SHA 仍为 CI 随后单独提交，属预期） | — |
 | 7 | 中 | key-sync 的 `upstream_keys` 用 merge patch，删除 provider 后旧 Key 残留 | `key-sync-job.yaml`（`virtual_keys` 已改为 JSON Patch 整体替换，`upstream_keys` 仍是 merge） | 改为整体替换或先清空再写入 |
 | 8 | 低 | 后端/前端并发构建无顺序保证 | 清单仓仅串行化写入，不校验新旧 | 在 payload 带 build 时间/commit，旧构建丢弃 |
 | 9 | 低 | 清单仓残留废弃项 | 白名单仍含 `higress-gemini-adapter`；`update-image-tag.yml` 仍用 `checkout@v3` | 清理白名单与旧 workflow |
-| 10 | ✅ 已修复 | 旧文档技术参数过期 | 2026-12-21 已统一：Go 1.26、触发路径含 `config.yaml`、模型数量 12/25 键；历史基线文档已加注记 | 新增变更时以本文与 `config.yaml` 为准 |
+| 10 | ✅ 已修复 | 旧文档技术参数过期 | 2026-12-21 已统一：Go 1.26、触发路径含 `config.yaml`、模型数量 13/29 键；历史基线文档已加注记 | 新增变更时以本文与 `config.yaml` 为准 |
 | 11 | 设计限制 | 生成器忽略 `upstream_url` 的 path | `pricinggen` 仅解析 scheme/host/port | 接入带路径前缀的上游时需在 gatekeeper 或注解层补 rewrite |
 | 12 | 设计限制 | `fallback` 字段未实现 | gatekeeper 无降级逻辑 | 如需 429 自动回退，需单独开发 |
-| 13 | ✅ 已修复 | `dashboard-api` 无数据库时的兜底模型列表仍含旧模型（gemini-3.8 等） | 2026-12-21 已改为 `defaultModelFilterOptions`，对齐当前 `config.yaml` 12 个模型的 upstream_model 去重结果 | — |
+| 13 | ✅ 已修复 | `dashboard-api` 无数据库时的兜底模型列表仍含旧模型（gemini-3.8 等） | 2026-12-21 已改为 `defaultModelFilterOptions`，对齐当前 `config.yaml` 模型的 upstream_model 去重结果 | — |
 
 ---
 
@@ -706,7 +706,7 @@ curl -s https://<gateway>/v1/chat/completions \
 
 ### 12.3 CI / 冒烟
 
-- [ ] 更新仓库 Variable `SMOKE_EXPECTED_MODELS`（当前 12，新增模型时同步递增）；
+- [ ] 更新仓库 Variable `SMOKE_EXPECTED_MODELS`（当前 13，新增模型时同步递增）；
 - [ ] 确认 `smoke.sh` 使用的真实模型仍然存在。
 
 ### 12.4 发布与验证

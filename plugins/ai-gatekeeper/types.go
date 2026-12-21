@@ -8,9 +8,9 @@ type PluginConfig struct {
 	DashboardAPIURL string `json:"dashboard_api_url"`
 	// Virtual Key 到 api_key_alias 的映射字典 (微秒级鉴权与身份识别)
 	VirtualKeys map[string]string `json:"virtual_keys"`
-	// 允许放行的标准主名列表 (由 config.yaml 生成, 当前 12 个主名)
+	// 允许放行的标准主名列表 (由 config.yaml 生成, 当前 13 个主名)
 	CanonicalModels []string `json:"canonical_models"`
-	// 允许放行的别名及向上游真名的映射字典 (由 config.yaml 生成, 当前 13 个别名)
+	// 允许放行的别名及向上游真名的映射字典 (由 config.yaml 生成, 当前 16 个别名)
 	Aliases map[string]string `json:"aliases"`
 	// provider -> 上游真实 API Key (由 higress-provider-key-sync Job 从 Secret 回填)。
 	// 网关据此按 provider 注入 Authorization, 使 A6 / 元衡 等渠道可被直连,

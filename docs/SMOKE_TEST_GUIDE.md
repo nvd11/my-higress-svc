@@ -83,7 +83,7 @@ flowchart TD
 |---|---|---|---|
 | `BASE_URL` | ✅ | — | 网关根地址，**不要带 `/v1`**，例如 `https://higress.jppwl.asia` |
 | `SMOKE_API_KEY` | ✅ | — | 有效的 Virtual Key（推荐专用 `smoke` key，alias=`smoke`） |
-| `EXPECTED_MODELS` | ❌ | `12` | `/v1/models` 期望返回的主名数量，与 `config.yaml` 主名数保持一致 |
+| `EXPECTED_MODELS` | ❌ | `13` | `/v1/models` 期望返回的主名数量，与 `config.yaml` 主名数保持一致 |
 | `WAIT_ATTEMPTS` | ❌ | `6` | 等待网关可达的重试次数 |
 | `WAIT_INTERVAL` | ❌ | `20` | 每次重试间隔（秒） |
 | `SMOKE_ENV_FILE` | ❌ | `$REPO_ROOT/.env` | 指定要加载的 env 文件路径（不存在则直接报错退出） |
@@ -121,7 +121,7 @@ flowchart TD
 # 仓库根 .env (chmod 600, gitignored)
 BASE_URL=https://higress.jppwl.asia
 SMOKE_API_KEY=sk-REDACTED-see-OCI-Vault
-EXPECTED_MODELS=12
+EXPECTED_MODELS=13
 ```
 
 ---
@@ -167,7 +167,7 @@ SMOKE_ENV_FILE=~/.config/higress/smoke.env bash scripts/smoke.sh
 优先级：**进程环境变量 > env 文件值**。如需临时调整断言数量测试：
 
 ```bash
-EXPECTED_MODELS=99 bash scripts/smoke.sh   # 会覆盖 .env 里的 12，G5 预期失败
+EXPECTED_MODELS=99 bash scripts/smoke.sh   # 会覆盖 .env 里的 13，G5 预期失败
 ```
 
 ### 4.4 建议的本地验收标准
@@ -201,7 +201,7 @@ job3 smoke (needs: build-and-deploy)
    └─ 条件: github.ref == 'refs/heads/main' && vars.SMOKE_BASE_URL != ''
    └─ env: BASE_URL=vars.SMOKE_BASE_URL
            SMOKE_API_KEY=secrets.SMOKE_API_KEY
-           EXPECTED_MODELS=vars.SMOKE_EXPECTED_MODELS || '12'
+           EXPECTED_MODELS=vars.SMOKE_EXPECTED_MODELS || '13'
    └─ run: bash scripts/smoke.sh
 ```
 
@@ -216,7 +216,7 @@ job3 smoke (needs: build-and-deploy)
 | 类型 | 名称 | 说明 / 示例 |
 |---|---|---|
 | **Variable** | `SMOKE_BASE_URL` | `https://higress.jppwl.asia`（**不带 `/v1`**） |
-| **Variable**（可选） | `SMOKE_EXPECTED_MODELS` | `12`（与 `config.yaml` 主名数一致） |
+| **Variable**（可选） | `SMOKE_EXPECTED_MODELS` | `13`（与 `config.yaml` 主名数一致） |
 | **Secret** | `SMOKE_API_KEY` | 专用 `smoke` Virtual Key（明文只在 Secret 内） |
 
 CLI 设置（推荐用 stdin 传 Secret，避免进 shell history）：
@@ -224,7 +224,7 @@ CLI 设置（推荐用 stdin 传 Secret，避免进 shell history）：
 ```bash
 cd /path/to/my-higress-svc
 gh variable set SMOKE_BASE_URL --body "https://higress.jppwl.asia"
-gh variable set SMOKE_EXPECTED_MODELS --body "12"
+gh variable set SMOKE_EXPECTED_MODELS --body "13"
 gh secret set SMOKE_API_KEY < /path/to/secret-key-file
 ```
 

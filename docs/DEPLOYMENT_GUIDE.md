@@ -1,7 +1,7 @@
 # my-higress-svc 生产环境全链路部署与实施实操指南 (Deployment Guide)
 
 > ⚠️ **文档状态（2026-12-21 核对）**：v1.1 历史基线（描述 `ai-proxy.yaml` / Gemini / Hermes 直通时代），**仅存档参考**。
-> 现行路由由 `config.yaml` 经 `pricinggen` 生成（当前 12 主名 + 13 别名，provider: `a6api` / `opencode-go`），
+> 现行路由由 `config.yaml` 经 `pricinggen` 生成（当前 13 主名 + 16 别名，provider: `a6api` / `opencode-go`），
 > 插件为 `ai-gatekeeper` + `finops-audit`（Go 1.26 `wasip1`），凭证由 OCI Vault + `key-sync-job.yaml` 回填；
 > 部署与 CI/CD 请以 [`GITOPS_DEPLOYMENT_ARCHITECTURE.md`](./GITOPS_DEPLOYMENT_ARCHITECTURE.md)
 > 和 [`CICD_PIPELINE.md`](./CICD_PIPELINE.md) 为准。

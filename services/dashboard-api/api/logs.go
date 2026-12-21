@@ -16,7 +16,7 @@ import (
 var cstZone = time.FixedZone("CST", 8*3600)
 
 // defaultModelFilterOptions 数据库不可用/无数据时筛选下拉框的兜底模型列表。
-// 内容对齐 config.yaml 当前 12 个模型的 upstream_model 去重结果 (model_used 落库即上游真名)。
+// 内容对齐 config.yaml 当前模型的 upstream_model 去重结果 (model_used 落库即上游真名)。
 // ⚠️ 新增/删除模型时请同步维护; 正常路径下以 llm_request_logs 实际值为准。
 var defaultModelFilterOptions = []string{
 	"kimi-k3",
@@ -30,6 +30,7 @@ var defaultModelFilterOptions = []string{
 	"deepseek-v4-pro",
 	"deepseek-v4-pro-0813",
 	"hy4-flash-free",
+	"subq-savant-1.4-free",
 }
 
 // cstDateToUTCBounds 将东八区 (UTC+8) 的日期字符串 YYYY-MM-DD 转换为数据库中存储的 UTC 起止时间字符串

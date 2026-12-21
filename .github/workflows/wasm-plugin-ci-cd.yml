@@ -275,5 +275,5 @@ jobs:
         env:
           BASE_URL: ${{ vars.SMOKE_BASE_URL }}
           SMOKE_API_KEY: ${{ secrets.SMOKE_API_KEY }}
-          EXPECTED_MODELS: ${{ vars.SMOKE_EXPECTED_MODELS || '12' }}
+          EXPECTED_MODELS: ${{ vars.SMOKE_EXPECTED_MODELS || '13' }}
         run: bash scripts/smoke.sh

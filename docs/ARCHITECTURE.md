@@ -2,7 +2,7 @@
 
 > ⚠️ **文档状态（2026-12-21 核对）**：本文是 v1.0 历史方案基线（当时的 `ai-proxy` + TinyGo + Gemini 路线），**仅存档参考**。
 > 现行实现已演进为 **`config.yaml` 唯一真源 + `ai-gatekeeper` 门卫（priority 900, FAIL_CLOSE）+ `finops-audit` 旁路（priority 90, FAIL_OPEN）**，
-> 编译工具链为 **Go 1.26 `wasip1`**；当前模型为 12 主名 + 13 别名（25 键，provider: `a6api` / `opencode-go`），
+> 编译工具链为 **Go 1.26 `wasip1`**；当前模型为 13 主名 + 16 别名（29 键，provider: `a6api` / `opencode-go`），
 > 鉴权为 WasmPlugin `virtual_keys`（OCI Vault → key-sync Job 回填，非 Consumer CRD）。
 > 现行权威文档：[`MODEL_GOVERNANCE_PLAN_V3.md`](./MODEL_GOVERNANCE_PLAN_V3.md)、[`CICD_PIPELINE.md`](./CICD_PIPELINE.md)、[`GITOPS_DEPLOYMENT_ARCHITECTURE.md`](./GITOPS_DEPLOYMENT_ARCHITECTURE.md) 与 `config.yaml`。
 
