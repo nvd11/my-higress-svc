@@ -726,6 +726,19 @@ curl -s https://<gateway>/v1/chat/completions \
 2. **改 `config.yaml` 必须连同 4 个生成物一起提交**：CI `test` 的 Drift Guard 会校验，漏提交直接飘红；
 3. **不要手改生成物**：CI 会重新生成比对并报错，请改 `config.yaml` 后跑 `scripts/gen-pricing.sh`。
 
+### 12.6 新增 / 轮换 Virtual Key
+
+Virtual Key 的创建、轮换、撤销与排障有独立 SOP，详见
+**[`VIRTUAL_KEY_MANAGEMENT.md`](./VIRTUAL_KEY_MANAGEMENT.md)**。简要检查清单：
+
+- [ ] 生成高熵随机 key（`sk-<随机串>`），明文只留在内存/临时 600 文件，绝不入库；
+- [ ] 在 OCI Vault `shared-secrets-vault / higress-virtual-keys-json` 创建**新 secret version**，追加密钥映射到 alias；
+- [ ] 刷新 `ExternalSecret/higress-ai-secrets`（等 `refreshInterval: 1h` 或 `force-sync`），确认 Secret `HIGRESS_VIRTUAL_KEYS_JSON` 数量 +1；
+- [ ] 触发 key-sync Job（ArgoCD 同步 `higress-svc` 或手动重新 apply `key-sync-job.yaml`），确认 `ai-gatekeeper` / `finops-audit` 的 `virtual_keys` 均 +1 且回读校验通过；
+- [ ] 用新 key 验证 `/v1/models` 200 与 `scripts/smoke.sh` 全绿，确认审计 `api_key_alias` 为新 alias；
+- [ ] 如需 CI 自动 smoke：配置仓库 Variable `SMOKE_BASE_URL`、`SMOKE_EXPECTED_MODELS` 与 Secret `SMOKE_API_KEY`；
+- [ ] 清理临时敏感文件；撤销/轮换时从 Vault JSON 删除旧条目并再次同步验证 401。
+
 ---
 
 ## 13. 附录：文件索引
