@@ -395,25 +395,25 @@ BASE_URL=https://higress.jppwl.asia SMOKE_API_KEY='sk-...' bash scripts/smoke.sh
 方式 B · 仓库外私有 env 文件（推荐）：
 
 ```bash
-install -d -m 700 ~/.config/opencode
+install -d -m 700 ~/.config/higress
 umask 077
-cat > ~/.config/opencode/smoke.env <<'EOF'
+cat > ~/.config/higress/smoke.env <<'EOF'
 BASE_URL=https://higress.jppwl.asia
 SMOKE_API_KEY=sk-<替换为你的key>
 EOF
-chmod 600 ~/.config/opencode/smoke.env
+chmod 600 ~/.config/higress/smoke.env
 ```
 
 使用时：
 
 ```bash
-set -a; source ~/.config/opencode/smoke.env; set +a
+set -a; source ~/.config/higress/smoke.env; set +a
 cd /path/to/my-higress-svc
 bash scripts/smoke.sh
 ```
 
 > `scripts/smoke.sh` 不会自动读取 `.env` 文件，必须显式 `source`；
-> 仓库 `.gitignore` 已忽略 `.env`，但 `~/.config/opencode/smoke.env` 才是更推荐的私密位置。
+> 仓库 `.gitignore` 已忽略 `.env`，但 `~/.config/higress/smoke.env` 才是更推荐的私密位置。
 
 ---
 
