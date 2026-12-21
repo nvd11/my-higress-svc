@@ -458,9 +458,9 @@ gantt
 | 4 | `glm` | 别名 | `glm-5.3` | `glm-5.3` | a6api |
 | 5 | **`glm-5.3-flash`** | **主名** | `glm-5.3-flash` | `glm-5.3-flash` | a6api |
 | 6 | `glm-flash` | 别名 | `glm-5.3-flash` | `glm-5.3-flash` | a6api |
-| 7 | **`deepseek-v4.1-flash`** | **主名** | `deepseek-v4.1-flash` | `deepseek-v4.1-flash` | a6api |
-| 8 | `ds-4.1-flash` | 别名 | `deepseek-v4.1-flash` | `deepseek-v4.1-flash` | a6api |
-| 9 | `deepseek-4.1-flash` | 别名 | `deepseek-v4.1-flash` | `deepseek-v4.1-flash` | a6api |
+| 7 | **`deepseek-v4.1-flash`** | **主名** | `deepseek-v4.1-flash` | `deepseek-v4.1-flash` | opencode-go |
+| 8 | `ds-4.1-flash` | 别名 | `deepseek-v4.1-flash` | `deepseek-v4.1-flash` | opencode-go |
+| 9 | `deepseek-4.1-flash` | 别名 | `deepseek-v4.1-flash` | `deepseek-v4.1-flash` | opencode-go |
 | 10 | **`deepseek-v4.1-flash-1017`** | **主名** | `deepseek-v4.1-flash-1017` | `deepseek-v4.1-flash-1017` | a6api |
 | 11 | **`deepseek-v4-flash-0731`** | **主名** | `deepseek-v4-flash-0731` | `DeepSeek-V4-Flash-0731` | a6api |
 | 12 | `DeepSeek-V4-Flash-0731` | 别名 | `deepseek-v4-flash-0731` | `DeepSeek-V4-Flash-0731` | a6api |

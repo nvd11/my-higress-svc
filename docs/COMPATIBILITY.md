@@ -144,7 +144,7 @@ spec:
 | `kimi-k3` | a6api | 0.010595 | 0.052974 | 0.010595 |
 | `glm-5.3` | a6api | 0.0102 | 0.032057 | 0.0102 |
 | `glm-5.3-flash` | a6api | 0.00538 | 0.017911 | 0.001079 |
-| `deepseek-v4.1-flash` | a6api | 0 | 0 | 0 |
+| `deepseek-v4.1-flash` | opencode-go | 0.15 | 0.60 | 0.003 |
 | `deepseek-v4.1-flash-1017` | a6api | 0.006644 | 0.026577 | 0.000133 |
 | `deepseek-v4-flash-0731` | a6api | 0 | 0 | 0 |
 | `hy3` | a6api | 0 | 0 | 0 |

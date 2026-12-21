@@ -229,7 +229,7 @@ func TestModelProvidersMapping(t *testing.T) {
 	a6Models := []string{
 		"kimi-k3", "glm-5.3", "hy3", "gpt-5.6-luna",
 		"deepseek-v4-pro", "deepseek-v4-pro-0813",
-		"deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4-flash-0731",
+		"deepseek-v4.1-flash-1017", "deepseek-v4-flash-0731",
 	}
 	for _, m := range a6Models {
 		if defaultModelProviders[m] != "a6api" {
@@ -267,7 +267,7 @@ func TestModelUpstreamMapping(t *testing.T) {
 }
 
 func TestOpenCodeProviderMapping(t *testing.T) {
-	for _, m := range []string{"deepseek-v4.1-flash-1017-oc", "hy4-flash-free-oc"} {
+	for _, m := range []string{"deepseek-v4.1-flash", "deepseek-v4.1-flash-1017-oc", "hy4-flash-free-oc"} {
 		if got := defaultModelProviders[m]; got != "opencode-go" {
 			t.Errorf("model %s provider = %q, want opencode-go", m, got)
 		}
